@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trading Bot Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+    body { font-family: Arial, sans-serif; background-color: #f4f4f4; margin: 0; padding: 0; }
+    header { background-color: #2c3e50; color: white; padding: 20px; text-align: center; }
+    .container { max-width: 1000px; margin: 20px auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1);}
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { padding: 12px; border: 1px solid #ddd; text-align: center; }
+    th { background-color: #2980b9; color: white; }
+    .buy { color: green; font-weight: bold; }
+    .sell { color: red; font-weight: bold; }
+    .hold { color: gray; font-weight: bold; }
+    button { padding: 10px 20px; margin: 5px; border: none; border-radius: 5px; cursor: pointer; color: white; }
+    .start { background-color: green; }
+    .stop { background-color: red; }
+    canvas { margin-top: 30px; }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>Trading Bot Dashboard</h1>
+</header>
+
+<div class="container">
+    <h2>Live Signals</h2>
+    <table id="signalsTable">
+        <thead>
+            <tr>
+                <th>Symbol</th>
+                <th>Signal</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>XAUUSD</td><td id="XAUUSD">HOLD</td></tr>
+            <tr><td>USDJPY</td><td id="USDJPY">HOLD</td></tr>
+            <tr><td>GBPUSD</td><td id="GBPUSD">HOLD</td></tr>
+            <tr><td>US30</td><td id="US30">HOLD</td></tr>
+            <tr><td>NAS100</td><td id="NAS100">HOLD</td></tr>
+        </tbody>
+    </table>
+
+    <div style="margin-top:20px;">
+        <button class="start" onclick="sendBotCommand('start')">Start Bot</button>
+        <button class="stop" onclick="sendBotCommand('stop')">Stop Bot</button>
+    </div>
+
+    <h2>Signal History Chart</h2>
+    <canvas id="signalHistoryChart" height="200"></canvas>
+
+    <h2>Indicators Chart (SMA, RSI, MACD)</h2>
+    <canvas id="indicatorsChart" height="300"></canvas>
+</div>
+
+<script>
+const API_BASE = "https://YOUR_SERVER_ADDRESS"; // Replace with your server
+
+let signalHistoryChart;
+let indicatorsChart;
+
+// Helper for color
+function colorForSignal(signal) {
+    switch(signal){
+        case "BUY": return "green";
+        case "SELL": return "red";
+        default: return "gray";
+    }
+}
+
+// Fetch live signals
+function fetchSignals() {
+    fetch(`${API_BASE}/signals`)
+    .then(res => res.json())
+    .then(data => {
+        ["XAUUSD","USDJPY","GBPUSD","US30","NAS100"].forEach(sym => {
+            const cell = document.getElementById(sym);
+            cell.textContent = data[sym] || "HOLD";
+            cell.className = data[sym]?.toLowerCase() || "hold";
+        });
+        updateIndicatorsChart(data);
+    });
+}
+
+// Fetch history
+function fetchHistory() {
+    fetch(`${API_BASE}/history`)
+    .then(res => res.json())
+    .then(data => {
+        const labels = data.map(d => d.timestamp);
+        const datasets = ["XAUUSD","USDJPY","GBPUSD","US30","NAS100"].map(sym => ({
+            label: sym,
+            data: data.map(d => d.symbol===sym ? signalValue(d.signal) : null),
+            borderColor: colorForSignal(sym),
+            fill: false,
+            spanGaps: true
+        }));
+
+        if(signalHistoryChart) signalHistoryChart.destroy();
+        const ctx = document.getElementById("signalHistoryChart").getContext("2d");
+        signalHistoryChart = new Chart(ctx, {
+            type: 'line',
+            data: { labels, datasets },
+            options: { responsive:true, plugins: { legend:{ position:'top' } }, scales: { y:{ min:-1, max:1 } } }
+        });
+    });
+}
+
+// Convert signal to numeric value for chart
+function signalValue(sig){
+    switch(sig){
+        case "BUY": return 1;
+        case "SELL": return -1;
+        default: return 0;
+    }
+}
+
+// Send bot commands
+function sendBotCommand(cmd){
+    fetch(`${API_BASE}/control`, {
+        method:"POST",
+        headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ command: cmd })
+    }).then(()=>alert(`Bot command sent: ${cmd}`));
+}
+
+// Example indicator chart (dummy data, replace with API data)
+function updateIndicatorsChart(data){
+    const ctx = document.getElementById("indicatorsChart").getContext("2d");
+    const labels = ["M15","H1"];
+    const sma = labels.map(()=>Math.random()*100); // Replace with real SMA
+    const rsi = labels.map(()=>Math.random()*100); // Replace with real RSI
+    const macd = labels.map(()=>Math.random()*10);  // Replace with real MACD
+
+    if(indicatorsChart) indicatorsChart.destroy();
+    indicatorsChart = new Chart(ctx,{
+        type:'line',
+        data:{
+            labels,
+            datasets:[
+                { label:'SMA', data:sma, borderColor:'blue', fill:false },
+                { label:'RSI', data:rsi, borderColor:'orange', fill:false },
+                { label:'MACD', data:macd, borderColor:'purple', fill:false }
+            ]
+        },
+        options:{ responsive:true }
+    });
+}
+
+// Polling every 5 seconds
+setInterval(()=>{
+    fetchSignals();
+    fetchHistory();
+},5000);
+
+fetchSignals();
+fetchHistory();
+</script>
+
+</body>
+</html>
